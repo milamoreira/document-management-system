@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
-export default function UploadComponent({ onUpload, isUploading }) {
-  const [owner, setOwner] = useState('');
+export default function UploadComponent({ onUpload, isUploading, owner, onOwnerChange }) {
   const [selectedFile, setSelectedFile] = useState(null);
   const [formError, setFormError] = useState('');
 
@@ -35,7 +34,7 @@ export default function UploadComponent({ onUpload, isUploading }) {
           name="owner"
           placeholder="Ex.: user-123"
           value={owner}
-          onChange={(event) => setOwner(event.target.value)}
+          onChange={(event) => onOwnerChange(event.target.value)}
           disabled={isUploading}
         />
 

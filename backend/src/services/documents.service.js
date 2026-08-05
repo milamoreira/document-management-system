@@ -1,4 +1,5 @@
 const fs = require('node:fs/promises');
+const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
 class ServiceError extends Error {
@@ -15,35 +16,50 @@ class DocumentsService {
     this.documentsRepository = documentsRepository;
   }
 
-  createDocument({ file, owner }) {
+  async createDocument({ file, owner }) {
     if (!file || !owner) {
+      await this.safeDeleteFile(file && file.path);
+
       throw new ServiceError('Arquivo e owner sao obrigatorios.', {
         statusCode: 400,
         code: 'VALIDATION_ERROR'
       });
     }
 
+    const safeOriginalName = this.sanitizeDownloadName(file.originalname);
+
     const documentMetadata = {
       id: `doc_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
-      originalName: file.originalname,
+      originalName: safeOriginalName,
       storedName: file.filename,
       mimeType: file.mimetype,
       size: file.size,
       uploadedAt: new Date().toISOString(),
-      owner,
-      storagePath: file.path
+      owner
     };
 
-    const savedDocument = this.documentsRepository.create(documentMetadata);
-    return this.toPublicMetadata(savedDocument);
+    try {
+      const savedDocument = this.documentsRepository.create(documentMetadata);
+      return this.toPublicMetadata(savedDocument);
+    } catch (error) {
+      await this.safeDeleteFile(file.path);
+      throw error;
+    }
   }
 
   listDocuments({ owner }) {
+    if (!owner) {
+      throw new ServiceError('Owner e obrigatorio.', {
+        statusCode: 400,
+        code: 'VALIDATION_ERROR'
+      });
+    }
+
     const documents = this.documentsRepository.list({ owner });
     return documents.map((document) => this.toPublicMetadata(document));
   }
 
-  async getDocumentForDownload(id) {
+  async getDocumentForDownload({ id, owner }) {
     if (!id) {
       throw new ServiceError('Parametro id e obrigatorio.', {
         statusCode: 400,
@@ -51,9 +67,25 @@ class DocumentsService {
       });
     }
 
+    if (!owner) {
+      throw new ServiceError('Owner e obrigatorio.', {
+        statusCode: 400,
+        code: 'VALIDATION_ERROR'
+      });
+    }
+
     const document = this.documentsRepository.findById(id);
 
-    if (!document) {
+    if (!document || document.owner !== owner) {
+      throw new ServiceError('Documento nao encontrado.', {
+        statusCode: 404,
+        code: 'DOCUMENT_NOT_FOUND'
+      });
+    }
+
+    const storagePath = this.documentsRepository.resolveStoragePath(document.storedName);
+
+    if (!storagePath) {
       throw new ServiceError('Documento nao encontrado.', {
         statusCode: 404,
         code: 'DOCUMENT_NOT_FOUND'
@@ -61,7 +93,7 @@ class DocumentsService {
     }
 
     try {
-      await fs.access(document.storagePath);
+      await fs.access(storagePath);
     } catch {
       throw new ServiceError('Documento nao encontrado.', {
         statusCode: 404,
@@ -69,7 +101,34 @@ class DocumentsService {
       });
     }
 
-    return document;
+    return {
+      ...document,
+      storagePath,
+      originalName: this.sanitizeDownloadName(document.originalName)
+    };
+  }
+
+  sanitizeDownloadName(fileName) {
+    const fileNameAsText = String(fileName || '').replace(/[\u0000-\u001f\u007f]/g, '');
+    const baseName = path.basename(fileNameAsText).replace(/[\\/]/g, '_').trim();
+
+    if (!baseName) {
+      return 'documento';
+    }
+
+    return baseName.slice(0, 120);
+  }
+
+  async safeDeleteFile(filePath) {
+    if (!filePath) {
+      return;
+    }
+
+    try {
+      await fs.unlink(filePath);
+    } catch {
+      // Ignora cleanup para nao mascarar erro principal de validacao.
+    }
   }
 
   toPublicMetadata(document) {

@@ -26,6 +26,9 @@ export async function uploadDocument({ file, owner }) {
 
   const response = await fetch(`${API_BASE_URL}/upload`, {
     method: 'POST',
+    headers: {
+      'x-owner-id': owner,
+    },
     body: formData,
   });
 
@@ -34,24 +37,37 @@ export async function uploadDocument({ file, owner }) {
 }
 
 export async function listDocuments({ owner } = {}) {
-  const query = new URLSearchParams();
-
-  if (owner) {
-    query.set('owner', owner);
+  if (!owner) {
+    throw new Error('Informe o owner para listar documentos.');
   }
+
+  const query = new URLSearchParams();
+  query.set('owner', owner);
 
   const queryString = query.toString();
   const endpoint = queryString
     ? `${API_BASE_URL}/documents?${queryString}`
     : `${API_BASE_URL}/documents`;
 
-  const response = await fetch(endpoint);
+  const response = await fetch(endpoint, {
+    headers: {
+      'x-owner-id': owner,
+    },
+  });
   const safeResponse = await parseResponse(response);
   return safeResponse.json();
 }
 
-export async function downloadDocument({ id, originalName }) {
-  const response = await fetch(`${API_BASE_URL}/documents/${id}/download`);
+export async function downloadDocument({ id, originalName, owner }) {
+  if (!owner) {
+    throw new Error('Informe o owner para baixar documentos.');
+  }
+
+  const response = await fetch(`${API_BASE_URL}/documents/${id}/download`, {
+    headers: {
+      'x-owner-id': owner,
+    },
+  });
   const safeResponse = await parseResponse(response);
   const fileBlob = await safeResponse.blob();
 

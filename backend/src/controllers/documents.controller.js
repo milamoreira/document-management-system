@@ -9,7 +9,7 @@ class DocumentsController {
       const ownerBody = req.body && req.body.owner;
       const owner = String(ownerHeader || ownerBody || '').trim();
 
-      const createdDocument = this.documentsService.createDocument({
+      const createdDocument = await this.documentsService.createDocument({
         file: req.file,
         owner
       });
@@ -22,7 +22,7 @@ class DocumentsController {
 
   async list(req, res, next) {
     try {
-      const owner = req.query && req.query.owner ? String(req.query.owner).trim() : undefined;
+      const owner = String(req.get('x-owner-id') || '').trim();
       const documents = this.documentsService.listDocuments({ owner });
       return res.status(200).json(documents);
     } catch (error) {
@@ -33,7 +33,8 @@ class DocumentsController {
   async download(req, res, next) {
     try {
       const { id } = req.params;
-      const document = await this.documentsService.getDocumentForDownload(id);
+      const owner = String(req.get('x-owner-id') || '').trim();
+      const document = await this.documentsService.getDocumentForDownload({ id, owner });
 
       res.type(document.mimeType);
       return res.download(document.storagePath, document.originalName);

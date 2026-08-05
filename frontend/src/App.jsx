@@ -21,39 +21,50 @@ const panelStyles = {
 
 export default function App() {
   const [documents, setDocuments] = useState([]);
+  const [owner, setOwner] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [downloadInProgressId, setDownloadInProgressId] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  const loadDocuments = useCallback(async () => {
+  const loadDocuments = useCallback(async (ownerInput = owner) => {
+    const scopedOwner = String(ownerInput || '').trim();
+
+    if (!scopedOwner) {
+      setDocuments([]);
+      return;
+    }
+
     setIsLoading(true);
     setErrorMessage('');
 
     try {
-      const data = await listDocuments();
+      const data = await listDocuments({ owner: scopedOwner });
       setDocuments(data);
     } catch (error) {
       setErrorMessage(error.message || 'Nao foi possivel carregar os documentos.');
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [owner]);
 
   useEffect(() => {
     loadDocuments();
   }, [loadDocuments]);
 
   async function handleUpload({ file, owner }) {
+    const scopedOwner = String(owner || '').trim();
+
     setIsUploading(true);
     setErrorMessage('');
     setSuccessMessage('');
 
     try {
-      const createdDocument = await uploadDocument({ file, owner });
+      const createdDocument = await uploadDocument({ file, owner: scopedOwner });
+      setOwner(scopedOwner);
       setSuccessMessage(`Upload concluido: ${createdDocument.originalName}`);
-      await loadDocuments();
+      await loadDocuments(scopedOwner);
       return true;
     } catch (error) {
       setErrorMessage(error.message || 'Nao foi possivel enviar o arquivo.');
@@ -64,6 +75,13 @@ export default function App() {
   }
 
   async function handleDownload(documentItem) {
+    const scopedOwner = String(owner || '').trim();
+
+    if (!scopedOwner) {
+      setErrorMessage('Informe o owner para baixar documentos.');
+      return;
+    }
+
     setErrorMessage('');
     setSuccessMessage('');
     setDownloadInProgressId(documentItem.id);
@@ -72,6 +90,7 @@ export default function App() {
       await downloadDocument({
         id: documentItem.id,
         originalName: documentItem.originalName,
+        owner: scopedOwner,
       });
 
       setSuccessMessage(`Download iniciado: ${documentItem.originalName}`);
@@ -93,13 +112,19 @@ export default function App() {
       {successMessage ? <p>{successMessage}</p> : null}
 
       <div style={panelStyles}>
-        <UploadComponent onUpload={handleUpload} isUploading={isUploading} />
+        <UploadComponent
+          onUpload={handleUpload}
+          isUploading={isUploading}
+          owner={owner}
+          onOwnerChange={setOwner}
+        />
       </div>
 
       <div style={panelStyles}>
-        <button type="button" onClick={loadDocuments} disabled={isLoading}>
+        <button type="button" onClick={() => loadDocuments()} disabled={isLoading || !owner.trim()}>
           {isLoading ? 'Atualizando...' : 'Atualizar lista'}
         </button>
+        {!owner.trim() ? <p>Informe o owner para carregar a lista.</p> : null}
       </div>
 
       <div style={panelStyles}>

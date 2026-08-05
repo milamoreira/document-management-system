@@ -47,6 +47,13 @@ app.use((err, req, res, next) => {
     });
   }
 
+  console.error('[DMS][INTERNAL_ERROR]', {
+    message: err && err.message,
+    stack: err && err.stack,
+    method: req.method,
+    path: req.path
+  });
+
   return res.status(500).json({
     error: {
       code: 'INTERNAL_SERVER_ERROR',

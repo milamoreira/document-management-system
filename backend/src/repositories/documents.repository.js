@@ -1,6 +1,9 @@
+const path = require('node:path');
+
 class DocumentsRepository {
-  constructor() {
+  constructor({ storageDir }) {
     this.documents = new Map();
+    this.storageDir = path.resolve(storageDir);
   }
 
   create(documentMetadata) {
@@ -22,9 +25,36 @@ class DocumentsRepository {
   findById(id) {
     return this.documents.get(id) || null;
   }
+
+  resolveStoragePath(storedName) {
+    if (!storedName || typeof storedName !== 'string') {
+      return null;
+    }
+
+    const normalizedStoredName = path.basename(storedName);
+
+    if (normalizedStoredName !== storedName) {
+      return null;
+    }
+
+    const resolvedPath = path.resolve(this.storageDir, normalizedStoredName);
+    const relativeToStorage = path.relative(this.storageDir, resolvedPath);
+
+    if (relativeToStorage.startsWith('..') || path.isAbsolute(relativeToStorage)) {
+      return null;
+    }
+
+    return resolvedPath;
+  }
+
+  clear() {
+    this.documents.clear();
+  }
 }
 
-const documentsRepository = new DocumentsRepository();
+const { storageDir } = require('../config/documents.config');
+
+const documentsRepository = new DocumentsRepository({ storageDir });
 
 module.exports = {
   DocumentsRepository,
